@@ -221,3 +221,70 @@ fun AvatarProvider(name: String, onAction: (MainAction) -> Unit) {
 }
 ''')
 print('extra OK')
+
+# меню не выезжает свайпом, окно добавления подписки, звёздный фон
+edit(C+'MainScreen.kt',[
+ (r'drawerState = drawerState,\n        drawerContent','drawerState = drawerState,\n        gesturesEnabled = drawerState.isOpen,\n        drawerContent'),
+ (r'Box\(Modifier\.fillMaxSize\(\)\) \{','Box(Modifier.fillMaxSize()) {\n                AvatarStars()'),
+])
+if os.path.exists('icon.png'):
+    edit(C+'MainDrawer.kt' if os.path.exists(B+C+'MainDrawer.kt') else C+'MainDrawerContent.kt',[
+     (r'R\.mipmap\.ic_launcher_foreground','R.drawable.avatar_icon'),
+     (r'colorFilter = if','colorFilter = if (true) null else if')])
+edit(C+'AvatarUi.kt',[(r'(?s)@Composable\nfun AvatarAdd\(.*?(?=@OptIn\(ExperimentalFoundationApi)','''@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AvatarAdd(onAction: (MainAction) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf("") }
+    val shape = RoundedCornerShape(18.dp)
+    val tall = Modifier.height(54.dp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button({ open = true }, tall.weight(1f), shape = shape) { Text("+ Добавить") }
+        FilledTonalButton({ onAction(MainAction.ImportClipboard) }, tall.weight(1f), shape = shape) { Text("Вставить") }
+        FilledTonalButton({ onAction(MainAction.ImportQRcode) }, tall, shape = shape) { Text("QR") }
+    }
+    if (open) ModalBottomSheet(onDismissRequest = { open = false }) {
+        Column(Modifier.fillMaxWidth().padding(20.dp, 0.dp, 20.dp, 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Добавить подписку", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth(), singleLine = true,
+                shape = shape, placeholder = { Text("Вставьте ссылку") })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton({ open = false; onAction(MainAction.ImportClipboard) }, tall.weight(1f), shape = shape) { Text("Буфер") }
+                FilledTonalButton({ open = false; onAction(MainAction.ImportConfigLocal) }, tall.weight(1f), shape = shape) { Text("Файл") }
+                FilledTonalButton({ open = false; onAction(MainAction.ImportQRcode) }, tall.weight(1f), shape = shape) { Text("QR") }
+            }
+            Button({ onAction(MainAction.ImportBatchConfig(link.trim())); link = ""; open = false },
+                tall.fillMaxWidth(), enabled = link.isNotBlank(), shape = shape) { Text("Добавить") }
+            TextButton({ open = false }, Modifier.fillMaxWidth()) { Text("Отмена") }
+        }
+    }
+}
+
+''')])
+s=open(B+C+'AvatarUi.kt',encoding='utf-8').read()
+s=s.replace('import androidx.compose.runtime.Composable','import androidx.compose.runtime.*')
+s+='''
+@Composable
+fun AvatarStars() {
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxSize()) {
+        repeat(60) { i ->
+            val x = (i * 137 % 101) / 101f * size.width
+            val y = (i * 89 % 97) / 97f * size.height
+            drawCircle(color, (1 + i % 3).dp.toPx() * .6f, Offset(x, y), alpha = .15f + (i % 5) * .08f)
+        }
+    }
+}
+'''
+open(B+C+'AvatarUi.kt','w',encoding='utf-8').write(s)
+print('v3 OK')
+
+# без пустой группы Default
+edit('../../vm/MainViewModel.kt',[(r'result \+= MmkvManager\.decodeSubscriptions\(\)\n',
+ 'result += MmkvManager.decodeSubscriptions().filterNot {\n            it.guid == AppConfig.DEFAULT_SUBSCRIPTION_ID && MmkvManager.decodeServerList(it.guid).isEmpty()\n        }\n')])
+edit(C+'MainScreen.kt',[
+ (r'if \(tab != 2 && groups\.isNotEmpty\(\)\) \{','if (tab != 2) {'),
+ (r'AvatarProvider\(groups','if (groups.isNotEmpty()) AvatarProvider(groups'),
+])
+print('v4 OK')
