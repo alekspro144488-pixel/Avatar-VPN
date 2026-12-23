@@ -11,24 +11,24 @@ T='compose/Theme.kt'
 s=open(B+T,encoding='utf-8').read()
 i=s.index('private val DarkColor'); j=s.index('// Semantic Colors')
 block=s[i:j]
-colors=dict(primary='B5DB4A',onPrimary='16220C',primaryContainer='2B3D1C',onPrimaryContainer='D9F27A',
- secondary='B5DB4A',onSecondary='16220C',secondaryContainer='2B3D1C',onSecondaryContainer='D9F27A',
- background='0E1A12',onBackground='E8F5EE',surface='0E1A12',onSurface='E8F5EE',onSurfaceVariant='7FA392',
- outlineVariant='273A24',surfaceContainerLowest='0A130D',surfaceContainerLow='111E15',
- surfaceContainer='132117',surfaceContainerHigh='17281C',surfaceContainerHighest='1D3023')
+colors=dict(primary='5B9BFF',onPrimary='061230',primaryContainer='1C3566',onPrimaryContainer='CFE0FF',
+ secondary='5B9BFF',onSecondary='061230',secondaryContainer='1C3566',onSecondaryContainer='CFE0FF',
+ background='080E1F',onBackground='EAF0FF',surface='080E1F',onSurface='EAF0FF',onSurfaceVariant='8A9BC4',
+ outlineVariant='22345C',surfaceContainerLowest='050A17',surfaceContainerLow='0D1530',
+ surfaceContainer='101A38',surfaceContainerHigh='142042',surfaceContainerHighest='1A2950')
 for k,v in colors.items():
     block=re.sub(r'(\b%s = Color\(0xFF)\w{6}'%k, lambda m:m.group(1)+v, block)
 open(B+T,'w',encoding='utf-8').write(s[:i]+block+s[j:])
 edit(T,[(r'darkTheme: Boolean = resolveDarkTheme\(\)','darkTheme: Boolean = true'),
  (r'dynamicColor && Build','false && Build'),
- (r'colorConfigType = Color\(0xFF\w{6}\)','colorConfigType = Color(0xFFB5DB4A)'),
- (r'colorFabActive = Color\(0xFF\w{6}\)','colorFabActive = Color(0xFFB5DB4A)')])
+ (r'colorConfigType = Color\(0xFF\w{6}\)','colorConfigType = Color(0xFF5B9BFF)'),
+ (r'colorFabActive = Color\(0xFF\w{6}\)','colorFabActive = Color(0xFF5B9BFF)')])
 
 M='main/component/MainScreen.kt'
 edit(M,[
  (r'var showDelAllConfirm by','var tab by rememberSaveable { mutableIntStateOf(0) }\n    var showDelAllConfirm by'),
  (r'topBar = \{\s*MainTopBar\(','topBar = {\n                if (tab != 1) AvatarTitle { onAction(MainAction.UpdateSubscriptions) } else MainTopBar('),
- (r'floatingActionButton = \{\},','bottomBar = { AvatarNav(tab) { tab = it } },'),
+ (r'floatingActionButton = \{\},','bottomBar = { Column { if (tab == 1) AvatarAdd(onAction); AvatarNav(tab) { tab = it } } },'),
  (r'if \(groups\.isNotEmpty\(\)\) \{\s*Column\(','if (tab != 2 && groups.isNotEmpty()) {\n                    Column('),
  (r'end = innerPadding\.calculateEndPadding\(layoutDirection\)\n','end = innerPadding.calculateEndPadding(layoutDirection),\n                                bottom = innerPadding.calculateBottomPadding()\n'),
  (r'if \(groups\.size > 1\) \{','if (tab == 0) AvatarPower(isRunning, displayText, onAction)\n                        if (groups.size > 1) {'),
@@ -40,6 +40,8 @@ open(B+'main/component/AvatarUi.kt','w',encoding='utf-8').write('''package com.v
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
@@ -59,7 +61,7 @@ fun AvatarTitle(onRefresh: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically) {
         Text("Avatar VPN", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        TextButton(onClick = onRefresh) { Text("Обновить") }
+        FilledTonalButton(onClick = onRefresh) { Text("⟳ Обновить") }
     }
 }
 
@@ -84,12 +86,56 @@ fun AvatarPower(isRunning: Boolean, status: String, onAction: (MainAction) -> Un
 
 @Composable
 fun AvatarNav(tab: Int, onSelect: (Int) -> Unit) {
-    NavigationBar {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp)
+        .clip(CircleShape).background(c.surfaceContainer)
+        .border(1.dp, c.outlineVariant, CircleShape).padding(6.dp)) {
         listOf("Главная" to "⌂", "Серверы" to "☰", "Настройки" to "⚙").forEachIndexed { i, item ->
-            NavigationBarItem(selected = tab == i, onClick = { onSelect(i) },
-                icon = { Text(item.second, style = MaterialTheme.typography.titleLarge) },
-                label = { Text(item.first) })
+            val on = tab == i
+            val color = if (on) c.primary else c.onSurfaceVariant
+            Column(Modifier.weight(1f).clip(CircleShape)
+                .background(if (on) c.primaryContainer else c.surfaceContainer)
+                .clickable { onSelect(i) }.padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(item.second, color = color, style = MaterialTheme.typography.titleLarge)
+                Text(item.first, color = color, style = MaterialTheme.typography.labelMedium)
+            }
         }
+    }
+}
+
+@Composable
+fun AvatarAdd(onAction: (MainAction) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton({ onAction(MainAction.ImportClipboard) }, Modifier.weight(1f).height(52.dp)) { Text("+ Вставить") }
+        FilledTonalButton({ onAction(MainAction.ImportQRcode) }, Modifier.weight(1f).height(52.dp)) { Text("QR-код") }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun AvatarServerCard(row: ServerRowUiModel, selected: Boolean, onClick: () -> Unit, onMore: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    val first = row.remarks.takeIf { it.isNotEmpty() }?.codePointAt(0) ?: 0
+    val hasFlag = first in 0x1F1E6..0x1F1FF && row.remarks.length >= 4
+    val flag = if (hasFlag) row.remarks.take(4) else "🌐"
+    val name = if (hasFlag) row.remarks.drop(4).trim() else row.remarks
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(shape)
+        .background(if (selected) c.primaryContainer else c.surfaceContainer)
+        .border(1.dp, if (selected) c.primary else c.outlineVariant, shape)
+        .combinedClickable(onClick = onClick, onLongClick = onMore).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHighest),
+            contentAlignment = Alignment.Center) { Text(flag, style = MaterialTheme.typography.titleLarge) }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(name, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(row.typeDescription.uppercase().replace(" / ", " · "), color = c.primary,
+                style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+        val ms = row.testDelayMillis
+        if (ms != 0L) Text(if (ms < 0) "n/a" else "● $ms ms", style = MaterialTheme.typography.labelLarge,
+            color = if (ms < 0 || ms > 500) Color(0xFFFF5A67) else if (ms > 120) Color(0xFFF2C94C) else Color(0xFF4ADE80))
     }
 }
 
@@ -108,4 +154,15 @@ fun AvatarSettings(onNavigate: (MainDestination) -> Unit, modifier: Modifier = M
     }
 }
 ''')
+P='main/component/MainServerPager.kt'
+edit(P,[(r'(?s)private fun ServerListItem\(.*?(?=internal suspend fun PagerState)','''private fun ServerListItem(
+    row: ServerRowUiModel,
+    isSelected: Boolean,
+    doubleColumnDisplay: Boolean,
+    actions: ServerRowActions
+) {
+    AvatarServerCard(row, isSelected, { actions.select(row.guid) }, { actions.more(row.guid, row.profile) })
+}
+
+'''),(r'\n +ItemDivider\(\)\n','\n')])
 print('OK')
