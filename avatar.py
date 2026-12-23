@@ -166,3 +166,58 @@ edit(P,[(r'(?s)private fun ServerListItem\(.*?(?=internal suspend fun PagerState
 
 '''),(r'\n +ItemDivider\(\)\n','\n')])
 print('OK')
+
+# своя иконка: файл icon.png в корне репозитория
+import os, shutil
+if os.path.exists('icon.png'):
+    os.makedirs('V2rayNG/app/src/main/res/drawable-nodpi', exist_ok=True)
+    shutil.copy('icon.png', 'V2rayNG/app/src/main/res/drawable-nodpi/avatar_icon.png')
+    mf='V2rayNG/app/src/main/AndroidManifest.xml'
+    m=open(mf,encoding='utf-8').read()
+    m,n=re.subn(r'android:(icon|roundIcon)="@mipmap/ic_launcher[^"]*"', lambda x:'android:%s="@drawable/avatar_icon"'%x.group(1), m)
+    assert n
+    open(mf,'w',encoding='utf-8').write(m)
+    print('icon OK')
+
+# щит при подключении, карточка подписки, кнопки на главной
+C='main/component/'
+edit(C+'MainScreen.kt',[
+ (r'if \(groups\.size > 1\) \{','AvatarProvider(groups.getOrNull(pagerState.currentPage)?.remarks ?: "", onAction)\n                        if (groups.size > 1) {'),
+ (r'if \(tab == 1\) AvatarAdd','if (tab != 2) AvatarAdd'),
+])
+edit(C+'AvatarUi.kt',[
+ (r'(?s)drawArc\(mark.*?StrokeCap\.Round\)\n            \}','''if (isRunning) {
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width * .5f, 0f)
+                        lineTo(size.width * .92f, size.height * .18f)
+                        lineTo(size.width * .92f, size.height * .52f)
+                        quadraticTo(size.width * .86f, size.height * .84f, size.width * .5f, size.height)
+                        quadraticTo(size.width * .14f, size.height * .84f, size.width * .08f, size.height * .52f)
+                        lineTo(size.width * .08f, size.height * .18f)
+                        close()
+                    }
+                    drawPath(p, mark, style = Stroke(w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                } else {
+                    drawArc(mark, -55f, 290f, false, style = Stroke(w, cap = StrokeCap.Round))
+                    drawLine(mark, Offset(size.width / 2, -w), Offset(size.width / 2, size.height / 2), w, StrokeCap.Round)
+                }
+            }'''),
+])
+open(B+C+'AvatarUi.kt','a',encoding='utf-8').write('''
+@Composable
+fun AvatarProvider(name: String, onAction: (MainAction) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(22.dp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(shape)
+        .background(c.surfaceContainer).border(1.dp, c.outlineVariant, shape).padding(14.dp, 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Подписка", color = c.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            Text(name, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        TextButton({ onAction(MainAction.UpdateSubscriptions) }) { Text("Обновить") }
+        TextButton({ onAction(MainAction.TestRealAllServers) }) { Text("Пинг") }
+    }
+}
+''')
+print('extra OK')
