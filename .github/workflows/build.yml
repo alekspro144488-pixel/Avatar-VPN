@@ -31,6 +31,7 @@ jobs:
         curl -fL -o V2rayNG/app/libs/libv2ray.aar "https://github.com/2dust/AndroidLibXrayLite/releases/download/$TAG/libv2ray.aar"
     - name: Rename
       run: |
+        python3 avatar.py
         sed -i 's|>v2rayNG</string>|>Avatar VPN</string>|' V2rayNG/app/src/main/res/values*/strings.xml
         sed -i 's|applicationId = "com.v2ray.ang"|applicationId = "com.avatar.vpn"|' V2rayNG/app/build.gradle.kts
     - name: Build
