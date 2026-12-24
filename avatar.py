@@ -629,3 +629,217 @@ for p in glob.glob(J+'**/*.kt', recursive=True)+['V2rayNG/app/src/main/AndroidMa
 print('v8 OK')
 sub(J+'ui/mobile/SettingsActivity.kt','rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, false)','rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, true)')
 print('v8b OK')
+
+# v9: одна панель подписки как на скрине, компактные серверы, кнопки внизу
+A=M+'AvatarPro.kt'
+sub(M+'AvatarUi.kt','.padding(horizontal = 16.dp), horizontalArrangement','.padding(horizontal = 12.dp), horizontalArrangement')
+sub(M+'AvatarUi.kt','val shape = RoundedCornerShape(18.dp)','val shape = RoundedCornerShape(14.dp)')
+sub(M+'AvatarUi.kt','val tall = Modifier.height(54.dp)','val tall = Modifier.height(46.dp)')
+sub(M+'AvatarUi.kt','Text("QR") }\n    }\n    if (open)','Text("▦") }\n    }\n    if (open)')
+sub(A,'        FilledTonalIconButton(onClick = onRefresh) { Text("⟳", style = MaterialTheme.typography.titleLarge) }\n','')
+edit(C+'AvatarPro.kt',[(r'(?s)Text\(if \(isRunning\) "Защищено".*?if \(isRunning\) TextButton',
+ 'Text(if (isRunning) server ?: "Подключено" else "Нажмите для подключения",\n            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,\n            color = if (isRunning) c.primary else c.onSurfaceVariant)\n        if (isRunning) TextButton')])
+sub(J+'handler/AngConfigManager.kt','usageInfo = SubscriptionInfoParser.parse(','MmkvManager.encodeSettings("avatar_note_${it.guid}", headers["Announce"])\n                usageInfo = SubscriptionInfoParser.parse(')
+edit(C+'MainScreen.kt',[
+ (r'(?s)Column\(Modifier\.weight\(1f\)\.padding\(12\.dp, 0\.dp, 12\.dp, 6\.dp\)\.avatarPanel\(\)\).*?\n                        \}\n                    \}\n                \}\n                if \(tab == 2\)',
+  '''AvatarList(Modifier.weight(1f), tab == 0, selectedGuid, uiState.isTesting, isLoading, searchQuery, onAction,
+                            onNavigate, { mainViewModel.cancelAllPing() }) { guid, profile -> shareTarget = Triple(guid, profile, true) }
+                    }
+                }
+                if (tab == 2)'''),
+ (r'if \(tab == 1 \|\| \(tab == 0 && groups\.isEmpty\(\)\)\) AvatarAdd','if (tab != 2 && groups.isEmpty()) AvatarAdd'),
+])
+open(M+'AvatarList.kt','w',encoding='utf-8').write('''package com.v2ray.ang.ui.mobile.main.component
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.SubscriptionItem
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.ui.mobile.main.MainAction
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.delay
+
+@Composable
+fun AvatarList(modifier: Modifier, home: Boolean, selected: String?, testing: Boolean, loading: Boolean, query: String,
+    onAction: (MainAction) -> Unit, onNavigate: (MainDestination) -> Unit, onCancel: () -> Unit,
+    onMore: (String, ProfileItem) -> Unit) {
+    var tick by remember { mutableIntStateOf(0) }
+    var closed by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { while (true) { delay(800); tick++ } }
+    val subs = remember(tick) {
+        MmkvManager.decodeSubscriptions().filter {
+            it.guid != AppConfig.DEFAULT_SUBSCRIPTION_ID || MmkvManager.decodeServerList(it.guid).isNotEmpty()
+        }
+    }
+    val c = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (home && subs.isNotEmpty()) Text("ТЕКУЩАЯ ПОДПИСКА", Modifier.padding(start = 18.dp),
+            color = c.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        subs.forEach { sub ->
+            key(sub.guid) {
+                val open = sub.guid !in closed
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).avatarPanel().padding(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text((if (open) "▾  " else "▸  ") + sub.subscription.remarks,
+                            Modifier.weight(1f).clickable {
+                                closed = if (open) closed + sub.guid + ";" else closed.replace(sub.guid + ";", "")
+                            }.padding(6.dp), fontWeight = FontWeight.Bold, maxLines = 1)
+                        SubButtons(sub.guid, testing, loading, onAction, onNavigate, onCancel) { tick++ }
+                    }
+                    SubInfo(sub.guid, sub.subscription)
+                    if (open) MmkvManager.decodeServerList(sub.guid).forEach { id ->
+                        val p = MmkvManager.decodeServerConfig(id)
+                        if (p != null && p.remarks.contains(query, true)) ServerLine(p, id == selected,
+                            MmkvManager.decodeServerAffiliationInfo(id)?.testDelayMillis ?: 0L,
+                            { onAction(MainAction.SelectServer(id)) }, { onMore(id, p) })
+                    }
+                }
+            }
+        }
+        if (subs.isNotEmpty()) AvatarAdd(onAction)
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun spin(): Float {
+    val a by rememberInfiniteTransition(label = "spin").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "a")
+    return a
+}
+
+@Composable
+private fun RoundBtn(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(Modifier.padding(start = 5.dp).size(32.dp).clip(CircleShape)
+        .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center) { content() }
+}
+
+@Composable
+private fun SubButtons(guid: String, testing: Boolean, loading: Boolean, onAction: (MainAction) -> Unit,
+    onNavigate: (MainDestination) -> Unit, onCancel: () -> Unit, changed: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val uri = LocalUriHandler.current
+    var menu by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    val angle = if (loading) spin() else 0f
+    RoundBtn({ onAction(MainAction.UpdateSubscriptions) }) {
+        Icon(painterResource(com.v2ray.ang.R.drawable.ic_restore_24dp), null,
+            Modifier.size(18.dp).rotate(angle), tint = c.primary)
+    }
+    RoundBtn({
+        if (testing) onCancel() else {
+            onAction(MainAction.SelectGroup(guid))
+            onAction(MainAction.TestRealAllServers)
+        }
+    }) {
+        if (testing) {
+            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+            Text("✕", fontSize = 12.sp)
+        } else Canvas(Modifier.size(18.dp)) {
+            val w = 2.dp.toPx()
+            drawArc(c.primary, 150f, 240f, false, style = Stroke(w, cap = StrokeCap.Round))
+            drawLine(c.primary, center, Offset(size.width * .74f, size.height * .28f), w, StrokeCap.Round)
+        }
+    }
+    Box {
+        RoundBtn({ menu = true }) { Text("⋯", color = c.primary) }
+        DropdownMenu(menu, { menu = false }) {
+            listOf<Pair<String, () -> Unit>>(
+                "Изменить" to { onNavigate(MainDestination.Subscriptions) },
+                "Сортировать по пингу" to { onAction(MainAction.SortByTestResults) },
+                "Продлить в боте" to { runCatching { uri.openUri("https://t.me/VPNAvatar_bot") }; Unit },
+                "Удалить" to { confirm = true }
+            ).forEach { (title, act) -> DropdownMenuItem({ Text(title) }, { menu = false; act() }) }
+        }
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Удалить подписку?") },
+        confirmButton = {
+            TextButton({
+                confirm = false
+                MmkvManager.removeSubscription(guid)
+                onAction(MainAction.RefreshGroups)
+                changed()
+            }) { Text("Удалить") }
+        },
+        dismissButton = { TextButton({ confirm = false }) { Text("Отмена") } })
+}
+
+@Composable
+private fun SubInfo(guid: String, s: SubscriptionItem) {
+    val c = MaterialTheme.colorScheme
+    s.usageInfo?.let { u ->
+        val used = u.upload + u.download
+        Row(Modifier.padding(6.dp, 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (u.expire > 0) "${(u.expire - System.currentTimeMillis() / 1000).coerceAtLeast(0) / 86400} дн." else "∞",
+                fontSize = 12.sp, color = c.onSurfaceVariant)
+            LinearProgressIndicator(progress = { if (u.total > 0) (used.toFloat() / u.total).coerceIn(0f, 1f) else 0f },
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            Text("%.2f GB / ".format(used / 1073741824.0) +
+                if (u.total > 0) "%.0f GB".format(u.total / 1073741824.0) else "∞",
+                fontSize = 12.sp, color = c.onSurfaceVariant)
+        }
+    }
+    val note = MmkvManager.decodeSettingsString("avatar_note_" + guid)?.let {
+        if (it.startsWith("base64:"))
+            runCatching { String(android.util.Base64.decode(it.drop(7), android.util.Base64.DEFAULT)) }.getOrNull()
+        else it
+    }
+    if (!note.isNullOrBlank()) Text(note, Modifier.padding(6.dp, 4.dp), color = c.onSurfaceVariant,
+        fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+    if (s.lastUpdated > 0) Text(
+        SimpleDateFormat("dd.MM.yy, HH:mm", Locale.getDefault()).format(Date(s.lastUpdated)) +
+            " · " + MmkvManager.decodeServerList(guid).size,
+        Modifier.fillMaxWidth().padding(6.dp, 2.dp), textAlign = TextAlign.End, fontSize = 11.sp, color = c.onSurfaceVariant)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ServerLine(p: ProfileItem, sel: Boolean, ms: Long, onClick: () -> Unit, onLong: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
+    val first = p.remarks.takeIf { it.isNotEmpty() }?.codePointAt(0) ?: 0
+    val flag = first in 0x1F1E6..0x1F1FF && p.remarks.length >= 4
+    Row(Modifier.fillMaxWidth().clip(shape).background(if (sel) c.primaryContainer else Color.Transparent)
+        .border(1.dp, if (sel) c.primary else Color.Transparent, shape)
+        .combinedClickable(onClick = onClick, onLongClick = onLong).padding(8.dp, 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(c.surfaceContainerHighest),
+            contentAlignment = Alignment.Center) { Text(if (flag) p.remarks.take(4) else "🌐", fontSize = 15.sp) }
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(if (flag) p.remarks.drop(4).trim() else p.remarks, fontSize = 14.sp, lineHeight = 17.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(listOfNotNull(p.configType.name, p.network, p.security).filter { it.isNotEmpty() }
+                .joinToString(" · ") { it.uppercase() }, fontSize = 11.sp, lineHeight = 13.sp,
+                color = c.primary, maxLines = 1)
+        }
+        if (ms != 0L) Text(if (ms < 0) "n/a" else "● $ms ms", fontSize = 12.sp,
+            color = if (ms < 0 || ms > 500) Color(0xFFFF5A67) else if (ms > 120) Color(0xFFF2C94C) else Color(0xFF4ADE80))
+    }
+}
+''')
+print('v9 OK')
