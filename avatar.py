@@ -288,3 +288,231 @@ edit(C+'MainScreen.kt',[
  (r'AvatarProvider\(groups','if (groups.isNotEmpty()) AvatarProvider(groups'),
 ])
 print('v4 OK')
+
+# v5: новая кнопка, панель, карточка подписки, настройки
+U=B+C+'AvatarUi.kt'
+drop=('AvatarTitle','AvatarPower','AvatarNav','AvatarSettings','AvatarProvider','AvatarStars')
+parts=re.split(r'\n(?=@)', open(U,encoding='utf-8').read())
+open(U,'w',encoding='utf-8').write('\n'.join(p for p in parts if not any('fun %s('%n in p for n in drop)))
+pro='''package com.v2ray.ang.ui.mobile.main.component
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.ui.mobile.main.MainAction
+
+private const val BOT = "https://t.me/VPNAvatar_bot"
+
+@Composable
+fun AvatarTitle(onRefresh: () -> Unit) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        //ICON
+        Text("Avatar VPN", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        FilledTonalIconButton(onClick = onRefresh) { Text("⟳", style = MaterialTheme.typography.titleLarge) }
+    }
+}
+
+@Composable
+private fun rememberWave(): Float {
+    val value by rememberInfiniteTransition(label = "pulse").animateFloat(
+        initialValue = 0f, targetValue = 1f, animationSpec = infiniteRepeatable(tween(2200)), label = "wave")
+    return value
+}
+
+@Composable
+fun AvatarPower(isRunning: Boolean, status: String, selected: String?, onAction: (MainAction) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val wave = if (isRunning) rememberWave() else 0f
+    val server = remember(selected) { selected?.let { MmkvManager.decodeServerConfig(it)?.remarks } }
+    val mark = if (isRunning) Color.White else c.primary
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(172.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val r = size.minDimension / 2
+                drawCircle(Brush.radialGradient(listOf(c.primary.copy(alpha = if (isRunning) .7f else .25f), Color.Transparent)), r)
+                if (isRunning) drawCircle(c.primary, r * (.72f + .28f * wave), alpha = 1f - wave, style = Stroke(2.dp.toPx()))
+            }
+            Box(Modifier.size(124.dp).clip(CircleShape)
+                .background(Brush.verticalGradient(
+                    if (isRunning) listOf(Color(0xFF4F9BFF), Color(0xFF1747C9))
+                    else listOf(c.surfaceContainerHighest, c.surfaceContainerLow)))
+                .border(2.dp, c.primary.copy(alpha = .7f), CircleShape)
+                .clickable { onAction(MainAction.ToggleService) }, contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(48.dp)) {
+                    val w = 6.dp.toPx()
+                    val line = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    if (isRunning) {
+                        val p = Path().apply {
+                            moveTo(size.width * .5f, 0f)
+                            lineTo(size.width * .92f, size.height * .18f)
+                            lineTo(size.width * .92f, size.height * .52f)
+                            quadraticTo(size.width * .86f, size.height * .84f, size.width * .5f, size.height)
+                            quadraticTo(size.width * .14f, size.height * .84f, size.width * .08f, size.height * .52f)
+                            lineTo(size.width * .08f, size.height * .18f)
+                            close()
+                        }
+                        drawPath(p, mark, style = line)
+                    } else {
+                        drawArc(mark, -55f, 290f, false, style = line)
+                        drawLine(mark, Offset(size.width / 2, -w), Offset(size.width / 2, size.height / 2), w, StrokeCap.Round)
+                    }
+                }
+            }
+        }
+        Text(if (isRunning) "Защищено" else "Не подключено", style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, color = if (isRunning) Color(0xFF4ADE80) else c.onSurface)
+        Text(server ?: "Выберите сервер", color = c.onSurfaceVariant, maxLines = 1)
+        if (isRunning) TextButton({ onAction(MainAction.TestCurrentServer) }) { Text(status, maxLines = 2) }
+    }
+}
+
+@Composable
+fun AvatarNav(tab: Int, onSelect: (Int) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp).clip(CircleShape)
+        .background(c.surfaceContainer).border(1.dp, c.outlineVariant, CircleShape).padding(6.dp)) {
+        listOf("Главная", "Серверы", "Настройки").forEachIndexed { i, name ->
+            val color = if (tab == i) c.primary else c.onSurfaceVariant
+            Column(Modifier.weight(1f).clip(CircleShape)
+                .background(if (tab == i) c.primaryContainer else Color.Transparent)
+                .clickable { onSelect(i) }.padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                NavIcon(i, color)
+                Text(name, color = color, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavIcon(i: Int, color: Color) {
+    if (i == 2) Icon(painterResource(com.v2ray.ang.R.drawable.ic_settings_24dp), null, Modifier.size(24.dp), tint = color)
+    else Canvas(Modifier.size(24.dp)) {
+        val u = size.width / 24f
+        val line = Stroke(2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        if (i == 0) {
+            val p = Path().apply {
+                moveTo(3f * u, 11f * u); lineTo(12f * u, 3f * u); lineTo(21f * u, 11f * u)
+                moveTo(5f * u, 10f * u); lineTo(5f * u, 21f * u); lineTo(19f * u, 21f * u); lineTo(19f * u, 10f * u)
+            }
+            drawPath(p, color, style = line)
+        } else listOf(3f, 14f).forEach { y ->
+            drawRoundRect(color, Offset(3f * u, y * u), Size(18f * u, 7f * u), CornerRadius(2f * u), line)
+            drawCircle(color, 1.2f * u, Offset(7f * u, (y + 3.5f) * u))
+        }
+    }
+}
+
+@Composable
+private fun RowScope.ActionChip(text: String, onClick: () -> Unit) {
+    FilledTonalButton(onClick, Modifier.weight(1f).height(36.dp), contentPadding = PaddingValues(4.dp)) {
+        Text(text, maxLines = 1)
+    }
+}
+
+@Composable
+fun AvatarProvider(name: String, onAction: (MainAction) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val uri = LocalUriHandler.current
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().padding(16.dp, 4.dp).clip(shape).background(c.surfaceContainer)
+        .border(1.dp, c.outlineVariant, shape).padding(12.dp, 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1)
+            TextButton({ runCatching { uri.openUri(BOT) } }) { Text("Продлить в боте") }
+        }
+        Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ActionChip("Обновить") { onAction(MainAction.UpdateSubscriptions) }
+            ActionChip("Пинг") { onAction(MainAction.TestRealAllServers) }
+            ActionChip("Быстрые ↑") { onAction(MainAction.SortByTestResults) }
+        }
+    }
+}
+
+@Composable
+fun AvatarSettings(onNavigate: (MainDestination) -> Unit, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    val uri = LocalUriHandler.current
+    val shape = RoundedCornerShape(22.dp)
+    val sections = listOf(
+        "Подключение" to listOf(MainDestination.Subscriptions, MainDestination.PerAppProxy,
+            MainDestination.Routing, MainDestination.UserAssets),
+        "Приложение" to listOf(MainDestination.Settings, MainDestination.BackupRestore),
+        "Помощь" to listOf(MainDestination.Logcat, MainDestination.About))
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        sections.forEach { (title, items) ->
+            Text(title, Modifier.padding(start = 8.dp, top = 8.dp), color = c.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().clip(shape).background(c.surfaceContainer)
+                .border(1.dp, c.outlineVariant, shape)) {
+                items.forEach { d ->
+                    Row(Modifier.fillMaxWidth().clickable { onNavigate(d) }.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(d.iconRes), null, tint = c.primary)
+                        Text(stringResource(d.labelRes), Modifier.weight(1f).padding(horizontal = 16.dp))
+                        Text("›", color = c.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Button({ runCatching { uri.openUri(BOT) } }, Modifier.fillMaxWidth().height(52.dp)) { Text("Наш бот в Telegram") }
+    }
+}
+
+@Composable
+fun AvatarStars() {
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.radialGradient(listOf(color.copy(alpha = .22f), Color.Transparent),
+            center = Offset(size.width, 0f), radius = size.width))
+        drawRect(Brush.radialGradient(listOf(color.copy(alpha = .14f), Color.Transparent),
+            center = Offset(0f, size.height), radius = size.width * .8f))
+        repeat(60) { i ->
+            val x = (i * 137 % 101) / 101f * size.width
+            val y = (i * 89 % 97) / 97f * size.height
+            drawCircle(color, (1 + i % 3).dp.toPx() * .6f, Offset(x, y), alpha = .15f + (i % 5) * .08f)
+        }
+    }
+}
+'''
+if os.path.exists('icon.png'):
+    pro=pro.replace('//ICON','Image(painterResource(com.v2ray.ang.R.drawable.avatar_icon), null,\n            Modifier.padding(end = 10.dp).size(36.dp).clip(CircleShape))')
+open(B+C+'AvatarPro.kt','w',encoding='utf-8').write(pro)
+edit(C+'MainScreen.kt',[
+ (r'AvatarPower\(isRunning, displayText, onAction\)','AvatarPower(isRunning, displayText, selectedGuid, onAction)'),
+ (r'if \(tab != 2\) AvatarAdd','if (tab == 1 || (tab == 0 && groups.isEmpty())) AvatarAdd'),
+])
+# убираем рекламу и обновление оригинального v2rayNG из бокового меню
+edit(C+'MainDrawer.kt',[(r'\n    MainDestination\.Promotion,',''),(r'\n    MainDestination\.CheckUpdate,','')])
+print('v5 OK')
+
+# v6: название подписки из заголовка Profile-Title вместо "import sub"
+edit('../../handler/AngConfigManager.kt',[
+ (r'uri\.fragment \?: "import sub"','uri.fragment ?: "Подписка"'),
+ (r'it\.subscription\.usageInfo = usageInfo\n','''it.subscription.usageInfo = usageInfo
+                if (it.subscription.remarks == "Подписка" || it.subscription.remarks == "import sub") {
+                    usageInfo?.title?.let { name -> it.subscription.remarks = name }
+                }
+'''),
+])
+print('v6 OK')
