@@ -524,3 +524,108 @@ old='"v2rayNG_${versionName}${distributionSuffix}_${abi}.apk"'
 assert old in t
 open(g,'w',encoding='utf-8').write(t.replace(old,'"AvatarVPN-${abi}.apk"'))
 print('v7 OK')
+
+# v8: одна панель, индикатор с крестиком, скорость и таймер, свой значок
+import glob
+J='V2rayNG/app/src/main/java/com/v2ray/ang/'
+M=J+'ui/mobile/main/component/'
+def sub(p, old, new, count=1):
+    t=open(p,encoding='utf-8').read()
+    assert old in t,(p,old)
+    open(p,'w',encoding='utf-8').write(t.replace(old,new,count))
+
+# все серверы внутри одной панели
+sub(M+'AvatarUi.kt','.padding(horizontal = 16.dp, vertical = 4.dp).clip(shape)','.padding(horizontal = 8.dp, vertical = 2.dp).clip(shape)')
+sub(M+'AvatarUi.kt','else c.surfaceContainer)','else Color.Transparent)')
+sub(M+'AvatarUi.kt','else c.outlineVariant, shape)','else Color.Transparent, shape)')
+sub(M+'AvatarPro.kt','.padding(16.dp, 4.dp).clip(shape).background(c.surfaceContainer)\n        .border(1.dp, c.outlineVariant, shape).padding(12.dp, 4.dp)','.padding(16.dp, 4.dp)')
+S=M+'MainScreen.kt'
+sub(S,'if (groups.isNotEmpty()) AvatarProvider','''Column(Modifier.weight(1f).padding(12.dp, 0.dp, 12.dp, 6.dp).avatarPanel()) {
+                        AvatarBusy(isLoading, uiState.isTesting) { mainViewModel.cancelAllPing() }
+                        if (groups.isNotEmpty()) AvatarProvider''')
+sub(S,'\n                    }\n                }\n                if (tab == 2)','\n                        }\n                    }\n                }\n                if (tab == 2)')
+
+# скорость и время подключения
+for p in glob.glob(J+'**/*.kt', recursive=True):
+    t=open(p,encoding='utf-8').read()
+    old='decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED)'
+    if old in t:
+        open(p,'w',encoding='utf-8').write(t.replace(old,'decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED, true)'))
+N=J+'handler/NotificationManager.kt'
+sub(N,'val proxyTotal = proxyUplink + proxyDownlink','''MmkvManager.encodeSettings("avatar_speed", "${(proxyUplink / sinceLastQueryInSeconds).toLong()}:${(proxyDownlink / sinceLastQueryInSeconds).toLong()}")
+        val proxyTotal = proxyUplink + proxyDownlink''')
+sub(J+'core/CoreServiceManager.kt','NotificationManager.showNotification(currentConfig)','''NotificationManager.showNotification(currentConfig)
+            com.v2ray.ang.handler.MmkvManager.encodeSettings("avatar_since", System.currentTimeMillis())
+            com.v2ray.ang.handler.MmkvManager.encodeSettings("avatar_speed", "0:0")''')
+
+P=M+'AvatarPro.kt'
+sub(P,'Modifier.size(172.dp)','Modifier.size(156.dp)')
+sub(P,'Modifier.size(124.dp)','Modifier.size(112.dp)')
+sub(P,'        Box(Modifier.size(156.dp)','        if (isRunning) AvatarStats()\n        Box(Modifier.size(156.dp)')
+if os.path.exists('icon.png'):
+    sub(P,'\n            }\n        }\n        Text(if (isRunning)','\n                if (isRunning) Image(painterResource(com.v2ray.ang.R.drawable.avatar_icon), null, Modifier.fillMaxSize())\n            }\n        }\n        Text(if (isRunning)')
+    sub(N,'.setSmallIcon(R.drawable.ic_stat_name)\n','''.setSmallIcon(R.drawable.ic_stat_name)
+            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(service.resources, R.drawable.avatar_icon,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }))
+''')
+open(P,'a',encoding='utf-8').write('''
+@Composable
+fun Modifier.avatarPanel(): Modifier {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
+    return clip(shape).background(c.surfaceContainer).border(1.dp, c.outlineVariant, shape)
+}
+
+@Composable
+fun AvatarBusy(loading: Boolean, testing: Boolean, onCancelPing: () -> Unit) {
+    var hidden by remember(loading, testing) { mutableStateOf(false) }
+    if (hidden || !(loading || testing)) return
+    Row(Modifier.fillMaxWidth().padding(16.dp, 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        Text(if (testing) "Проверяю пинг…" else "Обновляю подписку…", Modifier.weight(1f).padding(horizontal = 12.dp))
+        TextButton({ if (testing) onCancelPing(); hidden = true }) { Text("✕") }
+    }
+}
+
+private fun rate(b: Long) = when {
+    b >= 1_000_000 -> "%.1f MB/s".format(b / 1e6)
+    b >= 1_000 -> "%.0f KB/s".format(b / 1e3)
+    else -> "$b B/s"
+}
+
+@Composable
+private fun AvatarStats() {
+    var time by remember { mutableStateOf("00:00") }
+    var up by remember { mutableStateOf("0 B/s") }
+    var down by remember { mutableStateOf("0 B/s") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val since = MmkvManager.decodeSettingsLong("avatar_since", System.currentTimeMillis())
+            val s = ((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0)
+            time = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
+            val v = MmkvManager.decodeSettingsString("avatar_speed")?.split(":")
+            up = rate(v?.getOrNull(0)?.toLongOrNull() ?: 0L)
+            down = rate(v?.getOrNull(1)?.toLongOrNull() ?: 0L)
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("↑ " + up)
+        Text("◷ " + time, fontWeight = FontWeight.Bold)
+        Text("↓ " + down)
+    }
+}
+''')
+
+# значок в шторке и плитке: звезда с буквой A
+open('V2rayNG/app/src/main/res/drawable/ic_avatar_stat.xml','w').write('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M12,1Q13.5,10.5 23,12Q13.5,13.5 12,23Q10.5,13.5 1,12Q10.5,10.5 12,1Z M12,9L14.3,15L13.1,15L12,11.8L10.9,15L9.7,15Z"/>
+</vector>
+''')
+for p in glob.glob(J+'**/*.kt', recursive=True)+['V2rayNG/app/src/main/AndroidManifest.xml']:
+    t=open(p,encoding='utf-8').read()
+    if 'drawable.ic_stat_name' in t or '@drawable/ic_stat_name' in t:
+        open(p,'w',encoding='utf-8').write(t.replace('drawable.ic_stat_name','drawable.ic_avatar_stat').replace('@drawable/ic_stat_name','@drawable/ic_avatar_stat'))
+print('v8 OK')
+sub(J+'ui/mobile/SettingsActivity.kt','rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, false)','rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, true)')
+print('v8b OK')
