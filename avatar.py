@@ -516,3 +516,11 @@ edit('../../handler/AngConfigManager.kt',[
 '''),
 ])
 print('v6 OK')
+
+# v7: своё имя APK внутри zip
+g='V2rayNG/app/build.gradle.kts'
+t=open(g,encoding='utf-8').read()
+old='"v2rayNG_${versionName}${distributionSuffix}_${abi}.apk"'
+assert old in t
+open(g,'w',encoding='utf-8').write(t.replace(old,'"AvatarVPN-${abi}.apk"'))
+print('v7 OK')
