@@ -564,10 +564,6 @@ sub(P,'Modifier.size(124.dp)','Modifier.size(112.dp)')
 sub(P,'        Box(Modifier.size(156.dp)','        if (isRunning) AvatarStats()\n        Box(Modifier.size(156.dp)')
 if os.path.exists('icon.png'):
     sub(P,'\n            }\n        }\n        Text(if (isRunning)','\n                if (isRunning) Image(painterResource(com.v2ray.ang.R.drawable.avatar_icon), null, Modifier.fillMaxSize())\n            }\n        }\n        Text(if (isRunning)')
-    sub(N,'.setSmallIcon(R.drawable.ic_stat_name)\n','''.setSmallIcon(R.drawable.ic_stat_name)
-            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(service.resources, R.drawable.avatar_icon,
-                android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }))
-''')
 open(P,'a',encoding='utf-8').write('''
 @Composable
 fun Modifier.avatarPanel(): Modifier {
@@ -1078,9 +1074,6 @@ for p in [N, J+'receiver/AvatarPauseReceiver.kt']:
 for p in glob.glob('V2rayNG/app/src/main/res/values*/strings.xml'):
     t=open(p,encoding='utf-8').read()
     open(p,'w',encoding='utf-8').write(re.sub(r'(<string name="notification_channel_service">)[^<]*(</string>)', r'\1Avatar VPN Client\2', t))
-if os.path.exists('icon.png'):
-    sub(M+'AvatarConnect.kt','w, StrokeCap.Round)\n                    }\n                }\n',
-        'w, StrokeCap.Round)\n                    }\n                }\n                if (isRunning) Image(androidx.compose.ui.res.painterResource(com.v2ray.ang.R.drawable.avatar_icon), null, Modifier.fillMaxSize())\n')
 print('v12 OK')
 
 # v13: шрифт Montserrat везде и выбор темы
@@ -1161,3 +1154,142 @@ sub(A,'        sections.forEach { (title, items) ->','''        Text("Тема",
 sub(L,'Color(0xFFF2C94C)','Color(0xFFD99A00)')
 sub(L,'Color(0xFF4ADE80)','Color(0xFF22B05B)')
 print('v13 OK')
+
+# v14: снег по всему экрану, уведомление с паузой и отключением
+open(K+'AvatarSnow.kt','w',encoding='utf-8').write('''package com.v2ray.ang.ui.mobile.compose
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import kotlin.math.sin
+import kotlin.random.Random
+
+private class Flake(val x: Float, val y: Float, val radius: Float, val speed: Float, val alpha: Float)
+
+// Canvas не перехватывает нажатия, поэтому снег можно рисовать поверх всего
+@Composable
+fun AvatarSnow() {
+    val flakes = remember {
+        List(70) {
+            Flake(Random.nextFloat(), Random.nextFloat(), 0.8f + Random.nextFloat() * 1.6f,
+                22f + Random.nextFloat() * 40f, 0.3f + Random.nextFloat() * 0.5f)
+        }
+    }
+    var time by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameNanos { it }
+        while (true) withFrameNanos { time = (it - start) / 1_000_000_000f }
+    }
+    val color = if (LocalDarkTheme.current) Color.White else Color(0xFF7FA8E8)
+    Canvas(Modifier.fillMaxSize()) {
+        flakes.forEach { f ->
+            val y = (f.y * size.height + time * f.speed.dp.toPx()) % size.height
+            val x = f.x * size.width + sin(time * 0.9f + f.y * 20f) * 9.dp.toPx()
+            drawCircle(color, f.radius.dp.toPx(), Offset(x, y), alpha = f.alpha)
+        }
+    }
+}
+''')
+sub(T,'content()\n','content()\n                AvatarSnow()\n')
+
+# заголовок «флаг страна • WI-FI», статус «Подключено», кнопки «Пауза» и «Отключить»
+sub(N,'Intent(service, com.v2ray.ang.receiver.AvatarPauseReceiver::class.java), flags)','stopV2RayIntent, flags)')
+sub(N,'    private var lastQueryTime = 0L\n','''    private var lastQueryTime = 0L
+    private var avatarName = "Avatar VPN"
+''')
+sub(N,'.setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))','''.setContentTitle(avatarTitle(service, currentConfig?.remarks ?: service.getString(R.string.app_name)))
+            .setContentText("Подключено")''')
+t=open(N,encoding='utf-8').read()
+t,n=re.subn(r'(?s)            \.addAction\(\n.*?restartV2RayPendingIntent\n            \)\n',lambda m:'''            .addAction(
+                R.drawable.ic_delete_24dp, "Пауза",
+                PendingIntent.getBroadcast(service, 3,
+                    Intent(service, com.v2ray.ang.receiver.AvatarPauseReceiver::class.java), flags)
+            )
+            .addAction(R.drawable.ic_delete_24dp, "Отключить", stopV2RayPendingIntent)
+''',t); assert n==1
+open(N,'w',encoding='utf-8').write(t)
+# вместо строк скорости остаётся «Подключено», заголовок следит за сменой сети
+sub(N,'''            mBuilder?.setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
+            mBuilder?.setContentText(contentText)
+''','''            getService()?.let { mBuilder?.setContentTitle(avatarTitle(it, avatarName)) }
+''')
+sub(N,'    /**\n     * Gets the service instance.','''    private fun avatarTitle(context: Context, name: String): String {
+        avatarName = name
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val caps = manager.getNetworkCapabilities(manager.activeNetwork)
+        val network = when {
+            caps == null -> null
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "WI-FI"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Мобильная сеть"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "LAN"
+            else -> null
+        }
+        val title = if (network == null) name else "$name • $network"
+        MmkvManager.encodeSettings("avatar_title", title)
+        return title
+    }
+
+    /**
+     * Gets the service instance.''')
+
+open(J+'receiver/AvatarPauseReceiver.kt','w',encoding='utf-8').write('''package com.v2ray.ang.receiver
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.R
+import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.handler.MmkvManager
+
+// «Пауза»: выключает VPN и оставляет уведомление с кнопками «Продолжить» и «Отключить»
+class AvatarPauseReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (intent.action == RESUME) {
+            manager.cancel(ID)
+            LauncherManager.startServiceFromToggle(context)
+            return
+        }
+        if (intent.action == OFF) {
+            manager.cancel(ID)
+            return
+        }
+        context.sendBroadcast(Intent(AppConfig.BROADCAST_ACTION_SERVICE)
+            .setPackage(context.packageName).putExtra("key", AppConfig.MSG_STATE_STOP))
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Пауза VPN", NotificationManager.IMPORTANCE_LOW))
+        fun action(code: Int, name: String) = PendingIntent.getBroadcast(context, code,
+            Intent(context, AvatarPauseReceiver::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(context, 2,
+            context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent(), PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(ID, NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_avatar_stat)
+            .setColor(0xFF0A1A55.toInt())
+            .setContentTitle(MmkvManager.decodeSettingsString("avatar_title") ?: "Avatar VPN")
+            .setContentText("На паузе")
+            .setShowWhen(false)
+            .setContentIntent(open)
+            .addAction(R.drawable.ic_play_24dp, "Продолжить", action(1, RESUME))
+            .addAction(R.drawable.ic_delete_24dp, "Отключить", action(4, OFF))
+            .build())
+    }
+
+    companion object {
+        const val ID = 4711
+        private const val CHANNEL = "avatar_pause"
+        private const val RESUME = "resume"
+        private const val OFF = "off"
+    }
+}
+''')
+print('v14 OK')
