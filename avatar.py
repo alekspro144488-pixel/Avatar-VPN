@@ -1065,3 +1065,99 @@ private fun AvatarStats() {
 }
 ''')
 print('v11 OK')
+
+# v12: значок из твоего логотипа, аватарка в круге, название службы
+import base64
+x='V2rayNG/app/src/main/res/drawable/ic_avatar_stat.xml'
+os.remove(x)
+os.makedirs('V2rayNG/app/src/main/res/drawable-nodpi', exist_ok=True)
+open('V2rayNG/app/src/main/res/drawable-nodpi/ic_avatar_stat.png','wb').write(base64.b64decode(
+    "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"))
+for p in [N, J+'receiver/AvatarPauseReceiver.kt']:
+    sub(p,'0xFF1747C9.toInt()','0xFF0A1A55.toInt()')
+for p in glob.glob('V2rayNG/app/src/main/res/values*/strings.xml'):
+    t=open(p,encoding='utf-8').read()
+    open(p,'w',encoding='utf-8').write(re.sub(r'(<string name="notification_channel_service">)[^<]*(</string>)', r'\1Avatar VPN Client\2', t))
+if os.path.exists('icon.png'):
+    sub(M+'AvatarConnect.kt','w, StrokeCap.Round)\n                    }\n                }\n',
+        'w, StrokeCap.Round)\n                    }\n                }\n                if (isRunning) Image(androidx.compose.ui.res.painterResource(com.v2ray.ang.R.drawable.avatar_icon), null, Modifier.fillMaxSize())\n')
+print('v12 OK')
+
+# v13: шрифт Montserrat везде и выбор темы
+import urllib.request, hashlib
+os.makedirs('V2rayNG/app/src/main/res/font', exist_ok=True)
+for w, h in (('SemiBold','b4e1563393d73fdff491a869441245aef31add2ec03d9c97a6dae4de07c52fd0'),
+             ('Bold','bc6e854971cea46b463be6f9eef4d9cd52f51cfc1fc0dd90c9d3e6483dc0ec61'),
+             ('ExtraBold','d3ac6a843d3ba6d5cafd44cf39e437055c8aed7e261010f595f57d3c7b3e2c1b')):
+    data=urllib.request.urlopen('https://raw.githubusercontent.com/JulietaUla/Montserrat/555facfb2a18c72c3c0380f0d9c0f060453a9058/fonts/ttf/Montserrat-%s.ttf'%w, timeout=60).read()
+    assert hashlib.sha256(data).hexdigest()==h, w
+    open('V2rayNG/app/src/main/res/font/montserrat_%s.ttf'%w.lower(),'wb').write(data)
+
+K=J+'ui/mobile/compose/'
+styles='displayLarge displayMedium displaySmall headlineLarge headlineMedium headlineSmall titleLarge titleMedium titleSmall bodyLarge bodyMedium bodySmall labelLarge labelMedium labelSmall'.split()
+base=dict(primaryContainer='DCE7FF',onPrimaryContainer='0A1A55',secondaryContainer='DCE7FF',onSecondaryContainer='0A1A55')
+light=dict(base,primary='1F5FE0',onPrimary='FFFFFF',background='F3F5FA',onBackground='121826',surface='F3F5FA',onSurface='121826',
+    onSurfaceVariant='5B6478',outlineVariant='DDE2EC',surfaceContainerLow='FFFFFF',surfaceContainer='FFFFFF',surfaceContainerHigh='EDF0F7',surfaceContainerHighest='E6EAF3')
+dark=dict(primary='4C8DFF',onPrimary='FFFFFF',primaryContainer='1C2A45',onPrimaryContainer='DCE7FF',secondaryContainer='1C2A45',onSecondaryContainer='DCE7FF',
+    background='0E0E10',onBackground='F2F2F4',surface='0E0E10',onSurface='F2F2F4',onSurfaceVariant='9A9AA2',outlineVariant='2A2A30',
+    surfaceContainerLow='141417',surfaceContainer='1A1A1E',surfaceContainerHigh='222227',surfaceContainerHighest='2C2C32')
+scheme=lambda d: ', '.join('%s = Color(0xFF%s)'%kv for kv in d.items())
+open(K+'AvatarTheme.kt','w',encoding='utf-8').write('''package com.v2ray.ang.ui.mobile.compose
+
+import androidx.compose.material3.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.v2ray.ang.R
+import com.v2ray.ang.handler.MmkvManager
+
+object AvatarThemeState {
+    var mode by mutableStateOf(MmkvManager.decodeSettingsString("avatar_theme") ?: "blue")
+        private set
+
+    fun select(value: String) {
+        mode = value
+        MmkvManager.encodeSettings("avatar_theme", value)
+    }
+}
+
+private val Montserrat = FontFamily(
+    Font(R.font.montserrat_semibold, FontWeight.Normal),
+    Font(R.font.montserrat_bold, FontWeight.Medium),
+    Font(R.font.montserrat_bold, FontWeight.SemiBold),
+    Font(R.font.montserrat_extrabold, FontWeight.Bold),
+)
+
+val AvatarTypography: Typography = Typography().let { t ->
+    t.copy(%s)
+}
+
+val AvatarLight = lightColorScheme(%s)
+val AvatarDark = darkColorScheme(%s)
+''' % (', '.join('%s = t.%s.copy(fontFamily = Montserrat)'%(s,s) for s in styles), scheme(light), scheme(dark)))
+
+T=K+'Theme.kt'
+sub(T,'darkTheme: Boolean = true','darkTheme: Boolean = AvatarThemeState.mode != "light"')
+sub(T,'darkTheme -> DarkColor\n        else -> LightColor','AvatarThemeState.mode == "dark" -> AvatarDark\n        darkTheme -> DarkColor\n        else -> AvatarLight')
+sub(T,'colorScheme = colorScheme\n        )','colorScheme = colorScheme,\n            typography = AvatarTypography\n        )')
+
+A=M+'AvatarPro.kt'
+sub(A,'import com.v2ray.ang.handler.MmkvManager','import com.v2ray.ang.handler.MmkvManager\nimport com.v2ray.ang.ui.mobile.compose.AvatarThemeState')
+sub(A,'        sections.forEach { (title, items) ->','''        Text("Тема", Modifier.padding(start = 8.dp, top = 8.dp), color = c.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().clip(shape).background(c.surfaceContainer)) {
+            listOf("blue" to "Системная (тёмно-синяя)", "light" to "Светлая", "dark" to "Тёмная").forEach { (value, label) ->
+                Row(Modifier.fillMaxWidth().clickable { AvatarThemeState.select(value) }.padding(16.dp, 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f))
+                    RadioButton(selected = AvatarThemeState.mode == value, onClick = { AvatarThemeState.select(value) })
+                }
+            }
+        }
+        sections.forEach { (title, items) ->''')
+sub(L,'Color(0xFFF2C94C)','Color(0xFFD99A00)')
+sub(L,'Color(0xFF4ADE80)','Color(0xFF22B05B)')
+print('v13 OK')
