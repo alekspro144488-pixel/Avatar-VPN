@@ -843,3 +843,225 @@ private fun ServerLine(p: ProfileItem, sel: Boolean, ms: Long, onClick: () -> Un
 }
 ''')
 print('v9 OK')
+
+# v10: без аватарки в кнопке и заголовке, свой значок в уведомлении, «Продолжить»
+for p, rx in [(M+'AvatarPro.kt', r'(if \(isRunning\) )?Image\(painterResource\(com\.v2ray\.ang\.R\.drawable\.avatar_icon\), null,\s*Modifier[.\w() =]*?(fillMaxSize\(\)|clip\(CircleShape\))\)'),
+              (M+'MainDrawer.kt', r'(?s) +Image\(\s*painter = painterResource\(R\.drawable\.avatar_icon\).*?\n {20}\)\n')]:
+    t=open(p,encoding='utf-8').read()
+    open(p,'w',encoding='utf-8').write(re.sub(rx,'',t))
+
+for p in glob.glob(J+'**/*.kt', recursive=True):
+    t=open(p,encoding='utf-8').read()
+    if re.search(r'drawable\.ic_stat_(proxy|direct)', t):
+        open(p,'w',encoding='utf-8').write(re.sub(r'drawable\.ic_stat_(proxy|direct)','drawable.ic_avatar_stat',t))
+open('V2rayNG/app/src/main/res/drawable/ic_avatar_stat.xml','w').write('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M12,0Q13.8,10.2 24,12Q13.8,13.8 12,24Q10.2,13.8 0,12Q10.2,10.2 12,0Z M12,5Q13.6,10.4 19,12Q13.6,13.6 12,19Q10.4,13.6 5,12Q10.4,10.4 12,5Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,8.8L14.2,14.4L13,14.4L12,11.6L11,14.4L9.8,14.4Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M8.8,13Q12,12.6 15.6,11Q12.6,13.8 8.8,13Z"/>
+</vector>
+''')
+
+sub(N,'.setSmallIcon(R.drawable.ic_avatar_stat)\n','.setSmallIcon(R.drawable.ic_avatar_stat)\n            .setColor(0xFF1747C9.toInt())\n')
+sub(N,'mBuilder = NotificationCompat.Builder(service, channelId)','''(service.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager)
+            .cancel(com.v2ray.ang.receiver.AvatarPauseReceiver.ID)
+        mBuilder = NotificationCompat.Builder(service, channelId)''')
+sub(N,'NOTIFICATION_PENDING_INTENT_STOP_V2RAY, stopV2RayIntent, flags)','''NOTIFICATION_PENDING_INTENT_STOP_V2RAY,
+            Intent(service, com.v2ray.ang.receiver.AvatarPauseReceiver::class.java), flags)''')
+sub('V2rayNG/app/src/main/AndroidManifest.xml','</application>','    <receiver android:name="com.v2ray.ang.receiver.AvatarPauseReceiver" android:exported="false" />\n    </application>')
+open(J+'receiver/AvatarPauseReceiver.kt','w',encoding='utf-8').write('''package com.v2ray.ang.receiver
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.R
+import com.v2ray.ang.core.LauncherManager
+
+// «Остановить» в уведомлении: выключает VPN и оставляет уведомление с кнопкой «Продолжить»
+class AvatarPauseReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (intent.action == RESUME) {
+            manager.cancel(ID)
+            LauncherManager.startServiceFromToggle(context)
+            return
+        }
+        context.sendBroadcast(Intent(AppConfig.BROADCAST_ACTION_SERVICE)
+            .setPackage(context.packageName).putExtra("key", AppConfig.MSG_STATE_STOP))
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Пауза VPN", NotificationManager.IMPORTANCE_LOW))
+        val resume = PendingIntent.getBroadcast(context, 1,
+            Intent(context, AvatarPauseReceiver::class.java).setAction(RESUME), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(context, 2,
+            context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent(), PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(ID, NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_avatar_stat)
+            .setColor(0xFF1747C9.toInt())
+            .setContentTitle("Avatar VPN")
+            .setContentText("VPN остановлен")
+            .setContentIntent(open)
+            .addAction(R.drawable.ic_play_24dp, "Продолжить", resume)
+            .build())
+    }
+
+    companion object {
+        const val ID = 4711
+        private const val CHANNEL = "avatar_pause"
+        private const val RESUME = "resume"
+    }
+}
+''')
+print('v10 OK')
+
+# v11: спокойный дизайн и кольцо подключения
+T=J+'ui/mobile/compose/Theme.kt'
+t=open(T,encoding='utf-8').read()
+a=t.index('private val DarkColor'); b=t.index('// Semantic Colors'); block=t[a:b]
+for k,v in dict(primary='4C8DFF',onPrimary='FFFFFF',primaryContainer='18233B',onPrimaryContainer='DCE7FF',secondaryContainer='18233B',
+    background='0B0E15',surface='0B0E15',onSurface='EDF0F7',onSurfaceVariant='858DA0',outlineVariant='1F2533',
+    surfaceContainer='131824',surfaceContainerHigh='181E2C',surfaceContainerHighest='222A3B').items():
+    block=re.sub(r'(\b%s = Color\(0xFF)\w{6}'%k, lambda m:m.group(1)+v, block)
+open(T,'w',encoding='utf-8').write(t[:a]+block+t[b:])
+
+L=M+'AvatarList.kt'; A=M+'AvatarPro.kt'
+sub(M+'MainScreen.kt','\n                AvatarStars()','')
+sub(A,'color = MaterialTheme.colorScheme.primary,\n            style = MaterialTheme.typography.headlineSmall','color = MaterialTheme.colorScheme.onSurface,\n            style = MaterialTheme.typography.titleLarge')
+sub(A,'return clip(shape).background(c.surfaceContainer).border(1.dp, c.outlineVariant, shape)','return clip(shape).background(c.surfaceContainer)')
+sub(A,'.border(1.dp, c.outlineVariant, CircleShape)','')
+sub(A,'\n                .border(1.dp, c.outlineVariant, shape)) {',') {')
+t=open(L,encoding='utf-8').read()
+t,n=re.subn(r'(?s)if \(home && subs\.isNotEmpty\(\)\) Text\("ТЕКУЩАЯ ПОДПИСКА".*?FontWeight\.Bold\)\n','',t); assert n==1
+open(L,'w',encoding='utf-8').write(t)
+sub(L,'s.usageInfo?.let { u ->','s.usageInfo?.takeIf { it.total > 0 || MmkvManager.decodeSettingsString("avatar_note_" + guid).isNullOrBlank() }?.let { u ->')
+sub(L,'LinearProgressIndicator(progress =','if (u.total <= 0) Spacer(Modifier.weight(1f)) else LinearProgressIndicator(progress =')
+sub(L,'fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)','fontSize = 13.sp, lineHeight = 17.sp)')
+sub(L,'SimpleDateFormat("dd.MM.yy, HH:mm", Locale.getDefault()).format(Date(s.lastUpdated)) +\n            " · " + MmkvManager.decodeServerList(guid).size,','"Серверов: " + MmkvManager.decodeServerList(guid).size + " · обновлено " +\n            SimpleDateFormat("dd.MM, HH:mm", Locale.getDefault()).format(Date(s.lastUpdated)),')
+sub(L,'textAlign = TextAlign.End','textAlign = TextAlign.Start')
+sub(L,'.border(1.dp, if (sel) c.primary else Color.Transparent, shape)\n        ','')
+sub(L,'fontWeight = FontWeight.Bold, maxLines = 1)\n            Text(listOfNotNull','fontWeight = FontWeight.SemiBold, color = if (sel) c.primary else c.onSurface, maxLines = 1)\n            Text(listOfNotNull')
+sub(L,'color = c.primary, maxLines = 1)','color = c.onSurfaceVariant, maxLines = 1)')
+
+parts=re.split(r'\n(?=@)', open(A,encoding='utf-8').read())
+open(A,'w',encoding='utf-8').write('\n'.join(p for p in parts if 'fun AvatarPower(' not in p and 'fun AvatarStats(' not in p))
+open(M+'AvatarConnect.kt','w',encoding='utf-8').write('''package com.v2ray.ang.ui.mobile.main.component
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.ui.mobile.main.MainAction
+import kotlinx.coroutines.delay
+
+@Composable
+private fun turning(): Float {
+    val a by rememberInfiniteTransition(label = "c").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "c")
+    return a
+}
+
+@Composable
+fun AvatarPower(isRunning: Boolean, status: String, selected: String?, onAction: (MainAction) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    var pending by remember { mutableStateOf(false) }
+    LaunchedEffect(isRunning) { pending = false }
+    LaunchedEffect(pending) { if (pending) { delay(10000); pending = false } }
+    val connecting = pending && !isRunning
+    val ring by animateFloatAsState(if (isRunning) 360f else 0f, tween(900), label = "ring")
+    val fill by animateColorAsState(if (isRunning) c.primary else c.surfaceContainer, tween(600), label = "fill")
+    val spin = if (connecting) turning() else 0f
+    val server = remember(selected) { selected?.let { MmkvManager.decodeServerConfig(it)?.remarks } }
+    val idle = stringResource(com.v2ray.ang.R.string.connection_connected)
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(24.dp)) { if (isRunning) AvatarStats() }
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.size(148.dp).clip(CircleShape).clickable {
+            if (!isRunning) pending = true
+            onAction(MainAction.ToggleService)
+        }, contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = 5.dp.toPx()
+                val at = Offset(w / 2, w / 2)
+                val box = Size(size.width - w, size.height - w)
+                drawArc(c.surfaceContainerHighest, 0f, 360f, false, at, box, style = Stroke(w))
+                if (connecting || ring > 0f) drawArc(c.primary, if (connecting) spin - 90f else -90f,
+                    if (connecting) 90f else ring, false, at, box, style = Stroke(w, cap = StrokeCap.Round))
+            }
+            Box(Modifier.size(122.dp).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(44.dp)) {
+                    val w = 5.dp.toPx()
+                    val line = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    if (isRunning) {
+                        val p = Path().apply {
+                            moveTo(size.width * .5f, 0f)
+                            lineTo(size.width * .92f, size.height * .18f)
+                            lineTo(size.width * .92f, size.height * .52f)
+                            quadraticTo(size.width * .86f, size.height * .84f, size.width * .5f, size.height)
+                            quadraticTo(size.width * .14f, size.height * .84f, size.width * .08f, size.height * .52f)
+                            lineTo(size.width * .08f, size.height * .18f)
+                            close()
+                        }
+                        drawPath(p, Color.White, style = line)
+                    } else {
+                        drawArc(c.onSurface, -55f, 290f, false, style = line)
+                        drawLine(c.onSurface, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height / 2), w, StrokeCap.Round)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(if (connecting) "Подключение…" else if (isRunning) server ?: "Подключено" else "Не подключено",
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (isRunning) TextButton({ onAction(MainAction.TestCurrentServer) }) {
+            Text(if (status == idle) "Проверить соединение" else status, textAlign = TextAlign.Center, maxLines = 2)
+        } else Text(server ?: "Выберите сервер", color = c.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AvatarStats() {
+    var time by remember { mutableStateOf("00:00") }
+    var up by remember { mutableStateOf("0 B/s") }
+    var down by remember { mutableStateOf("0 B/s") }
+    fun rate(b: Long) = if (b >= 1_000_000) "%.1f MB/s".format(b / 1e6) else if (b >= 1_000) "%.0f KB/s".format(b / 1e3) else "$b B/s"
+    LaunchedEffect(Unit) {
+        while (true) {
+            val since = MmkvManager.decodeSettingsLong("avatar_since", System.currentTimeMillis())
+            val s = ((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0)
+            time = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
+            val v = MmkvManager.decodeSettingsString("avatar_speed")?.split(":")
+            up = rate(v?.getOrNull(0)?.toLongOrNull() ?: 0L)
+            down = rate(v?.getOrNull(1)?.toLongOrNull() ?: 0L)
+            delay(1000)
+        }
+    }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("↑ " + up, color = muted, fontSize = 13.sp)
+        Text(time, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("↓ " + down, color = muted, fontSize = 13.sp)
+    }
+}
+''')
+print('v11 OK')
