@@ -1196,12 +1196,10 @@ fun AvatarSnow() {
 ''')
 sub(T,'content()\n','content()\n                AvatarSnow()\n')
 
-# заголовок «флаг страна • WI-FI», статус «Подключено», кнопки «Пауза» и «Отключить»
+# заголовок — название сервера, статус «Подключено», кнопки «Пауза» и «Отключить»
 sub(N,'Intent(service, com.v2ray.ang.receiver.AvatarPauseReceiver::class.java), flags)','stopV2RayIntent, flags)')
-sub(N,'    private var lastQueryTime = 0L\n','''    private var lastQueryTime = 0L
-    private var avatarName = "Avatar VPN"
-''')
-sub(N,'.setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))','''.setContentTitle(avatarTitle(service, currentConfig?.remarks ?: service.getString(R.string.app_name)))
+sub(N,'.setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))','''.setContentTitle((currentConfig?.remarks ?: service.getString(R.string.app_name))
+                .also { MmkvManager.encodeSettings("avatar_title", it) })
             .setContentText("Подключено")''')
 t=open(N,encoding='utf-8').read()
 t,n=re.subn(r'(?s)            \.addAction\(\n.*?restartV2RayPendingIntent\n            \)\n',lambda m:'''            .addAction(
@@ -1212,29 +1210,10 @@ t,n=re.subn(r'(?s)            \.addAction\(\n.*?restartV2RayPendingIntent\n     
             .addAction(R.drawable.ic_delete_24dp, "Отключить", stopV2RayPendingIntent)
 ''',t); assert n==1
 open(N,'w',encoding='utf-8').write(t)
-# вместо строк скорости остаётся «Подключено», заголовок следит за сменой сети
+# вместо строк скорости остаётся «Подключено», без смены заголовка
 sub(N,'''            mBuilder?.setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
             mBuilder?.setContentText(contentText)
-''','''            getService()?.let { mBuilder?.setContentTitle(avatarTitle(it, avatarName)) }
-''')
-sub(N,'    /**\n     * Gets the service instance.','''    private fun avatarTitle(context: Context, name: String): String {
-        avatarName = name
-        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        val caps = manager.getNetworkCapabilities(manager.activeNetwork)
-        val network = when {
-            caps == null -> null
-            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "WI-FI"
-            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Мобильная сеть"
-            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "LAN"
-            else -> null
-        }
-        val title = if (network == null) name else "$name • $network"
-        MmkvManager.encodeSettings("avatar_title", title)
-        return title
-    }
-
-    /**
-     * Gets the service instance.''')
+''','''''')
 
 open(J+'receiver/AvatarPauseReceiver.kt','w',encoding='utf-8').write('''package com.v2ray.ang.receiver
 
